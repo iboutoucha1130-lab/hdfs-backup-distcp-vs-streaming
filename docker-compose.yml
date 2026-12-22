@@ -1,0 +1,162 @@
+name: projet-hdfs-backup
+
+x-commun: &commun
+  MAPRED-SITE.XML_mapreduce.framework.name: 'yarn'
+  MAPRED-SITE.XML_yarn.app.mapreduce.am.env: 'HADOOP_MAPRED_HOME=/opt/hadoop'
+  MAPRED-SITE.XML_mapreduce.map.env: 'HADOOP_MAPRED_HOME=/opt/hadoop'
+  MAPRED-SITE.XML_mapreduce.reduce.env: 'HADOOP_MAPRED_HOME=/opt/hadoop'
+  YARN-SITE.XML_yarn.resourcemanager.hostname: 'resourcemanager'
+  YARN-SITE.XML_yarn.nodemanager.pmem-check-enabled: 'false'
+  YARN-SITE.XML_yarn.nodemanager.vmem-check-enabled: 'false'
+  YARN-SITE.XML_yarn.nodemanager.aux-services: 'mapreduce_shuffle'
+  # --- AJOUT DEMANDÉ PAR L'ENCADRANT ---
+  YARN-SITE.XML_yarn.scheduler.minimum-allocation-mb: '512'
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.queues: 'default'
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.default.capacity: '100'
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.default.maximum-capacity: '100'
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.maximum-am-resource-percent: '0.5'
+
+x-prod: &prod
+  <<: *commun
+  CORE-SITE.XML_fs.defaultFS: 'hdfs://nn-prod'
+  HDFS-SITE.XML_dfs.namenode.rpc-address: 'nn-prod:8020'
+  HDFS-SITE.XML_dfs.replication: '2'
+
+x-bkp: &bkp
+  <<: *commun
+  CORE-SITE.XML_fs.defaultFS: 'hdfs://nn-bkp'
+  HDFS-SITE.XML_dfs.namenode.rpc-address: 'nn-bkp:8020'
+  HDFS-SITE.XML_dfs.replication: '2'
+
+services:
+  # ----------------------------------------------------------
+  # CLUSTER PROD
+  # ----------------------------------------------------------
+  nn-prod:
+    image: apache/hadoop:3
+    hostname: nn-prod
+    command: ['hdfs', 'namenode']
+    ports:
+      - '9870:9870'
+    environment:
+      <<: *prod
+      ENSURE_NAMENODE_DIR: '/tmp/hadoop-root/dfs/name'
+    volumes:
+      - nn-prod-meta:/tmp/hadoop-root/dfs/name
+    networks:
+      - hadoop-net
+
+  dn-prod-1:
+    image: apache/hadoop:3
+    hostname: dn-prod-1
+    command: ['hdfs', 'datanode']
+    environment: *prod
+    volumes:
+      - dn-prod-1-data:/tmp/hadoop-root/dfs/data
+    networks:
+      - hadoop-net
+
+  dn-prod-2:
+    image: apache/hadoop:3
+    hostname: dn-prod-2
+    command: ['hdfs', 'datanode']
+    environment: *prod
+    volumes:
+      - dn-prod-2-data:/tmp/hadoop-root/dfs/data
+    networks:
+      - hadoop-net
+
+  # ----------------------------------------------------------
+  # CLUSTER BKP
+  # ----------------------------------------------------------
+  nn-bkp:
+    image: apache/hadoop:3
+    hostname: nn-bkp
+    command: ['hdfs', 'namenode']
+    ports:
+      - '9871:9870'
+    environment:
+      <<: *bkp
+      ENSURE_NAMENODE_DIR: '/tmp/hadoop-root/dfs/name'
+    volumes:
+      - nn-bkp-meta:/tmp/hadoop-root/dfs/name
+    networks:
+      - hadoop-net
+
+  dn-bkp-1:
+    image: apache/hadoop:3
+    hostname: dn-bkp-1
+    command: ['hdfs', 'datanode']
+    environment: *bkp
+    volumes:
+      - dn-bkp-1-data:/tmp/hadoop-root/dfs/data
+    networks:
+      - hadoop-net
+
+  dn-bkp-2:
+    image: apache/hadoop:3
+    hostname: dn-bkp-2
+    command: ['hdfs', 'datanode']
+    environment: *bkp
+    volumes:
+      - dn-bkp-2-data:/tmp/hadoop-root/dfs/data
+    networks:
+      - hadoop-net
+
+  # ----------------------------------------------------------
+  # YARN (partagé)
+  # ----------------------------------------------------------
+  resourcemanager:
+    image: apache/hadoop:3
+    hostname: resourcemanager
+    command: ['yarn', 'resourcemanager']
+    ports:
+      - '8088:8088'
+    environment: *prod
+    networks:
+      - hadoop-net
+
+  nodemanager:
+    image: apache/hadoop:3
+    hostname: nodemanager
+    command: ['yarn', 'nodemanager']
+    environment:
+      <<: *prod
+      HADOOP_HEAPSIZE_MAX: '256m'
+      YARN-SITE.XML_yarn.nodemanager.resource.memory-mb: '2048'
+      YARN-SITE.XML_yarn.nodemanager.resource.cpu-vcores: '4'
+    networks:
+      - hadoop-net
+
+  # ----------------------------------------------------------
+  # POSTE D'ADMINISTRATION
+  # ----------------------------------------------------------
+  admin:
+    image: apache/hadoop:3
+    hostname: admin
+    command: ['tail', '-f', '/dev/null']
+    environment: *prod
+    volumes:
+      - ./:/tp
+      - ./stockage:/stockage
+      - ./data:/data
+    networks:
+      - hadoop-net
+
+# ============================================================
+# Volumes nommés : persistance des métadonnées et des blocs
+# ============================================================
+volumes:
+  nn-prod-meta:
+  dn-prod-1-data:
+  dn-prod-2-data:
+  nn-bkp-meta:
+  dn-bkp-1-data:
+  dn-bkp-2-data:
+
+# ============================================================
+# Réseau dédié
+# ============================================================
+networks:
+  hadoop-net:
+    driver: bridge

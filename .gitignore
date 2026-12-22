@@ -1,0 +1,25 @@
+cd D:\bigdata\distcp
+
+@"
+# Sauvegardes et données volumineuses
+stockage/
+data/
+logs/
+*.gz
+*.tar
+*.zip
+*.vhdx
+*.raw
+*.log.bin
+
+# Environnements locaux et caches Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Fichiers système / temporaires
+.DS_Store
+Thumbs.db
+*.tmp
+"@ | Set-Content -Encoding UTF8 .gitignore
